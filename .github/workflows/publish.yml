@@ -1,9 +1,9 @@
 name: upload packages
 
 on:
-    push:
-        branches:
-            - master
+  push:
+    tags:
+      - "v*"
 
 jobs:
   publish:
@@ -31,4 +31,5 @@ jobs:
       - name: Upload release artifacts
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.ref_name }}
           files: dist/*
