@@ -1,15 +1,15 @@
-name: publish
+name: upload packages
 
 on:
-  release:
-    types: [created]
+    push:
+        branches:
+            - master
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     permissions:
-      packages: write
-      contents: read
+      contents: write
 
     steps:
       - uses: actions/checkout@v4
@@ -28,8 +28,7 @@ jobs:
       - name: Build package
         run: poetry build
 
-      - name: Publish to GitHub Packages
-        run: |
-          poetry config repositories.github https://upload.pkg.github.com/${{ github.repository_owner }}/
-          poetry config http-basic.github ${{ github.actor }} ${{ secrets.GITHUB_TOKEN }}
-          poetry publish --repository github
+      - name: Upload release artifacts
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
