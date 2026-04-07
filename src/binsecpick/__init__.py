@@ -83,7 +83,9 @@ class Picker(Generic[OPTION_T]):
     def get_selected(self) -> PICK_RETURN_T:
         """return the current selected option as a tuple: (option, index)
         """
-        return self.options[self.index], self.index
+        option = self.filtered_options[self.index]
+        index = self.options.index(option)
+        return option, index
 
     def get_title_lines(self, *, max_width: int = 80) -> List[str]:
         if self.title is None:
