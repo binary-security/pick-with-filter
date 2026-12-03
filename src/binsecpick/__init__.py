@@ -16,8 +16,6 @@ class Option:
 
 
 KEYS_ENTER = (curses.KEY_ENTER, ord("\n"), ord("\r"))
-KEYS_UP = (curses.KEY_UP, ord("k"))
-KEYS_DOWN = (curses.KEY_DOWN, ord("j"))
 KEYS_SELECT = (curses.KEY_RIGHT, ord(" "))
 
 KEYS_SEARCH = tuple(range(ord("a"), ord("z") + 1)) + tuple(range(ord("A"), ord("Z") + 1)) + tuple(range(ord("0"), ord("9") + 1))
