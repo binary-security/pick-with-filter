@@ -145,7 +145,7 @@ class Picker(Generic[OPTION_T]):
             return []
         return self.get_lines_from_string(self.title, max_width=max_width)
 
-    def get_lines_from_string(self, line: str, *, max_width: int = 80) -> List[str]:
+    def get_lines_from_string(self, line: str, *, max_width: int = 80) -> list[str]:
         if "\n" in line:
             lines = line.split("\n")
         else:
@@ -318,15 +318,17 @@ def pick(
     backend: str | Backend = "curses",
 ):
     picker: Picker = Picker(
-        options,
-        title,
-        indicator,
-        default_index,
-        screen,
-        position,
-        clear_screen,
-        quit_keys,
-        backend,
+        options=options,
+        title=title,
+        indicator=indicator,
+        default_index=default_index,
+        multiselect=multiselect,
+        min_selection_count=min_selection_count,
+        screen=screen,
+        position=position,
+        clear_screen=clear_screen,
+        quit_keys=quit_keys,
+        backend=backend,
     )
     return picker.start()
 

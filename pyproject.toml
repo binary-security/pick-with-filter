@@ -1,4 +1,4 @@
-[tool.poetry]
+[project]
 name = "binsecpick"
 version = "2.6.0"
 description = "Pick an option in the terminal with a simple GUI"
