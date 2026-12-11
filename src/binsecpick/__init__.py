@@ -37,8 +37,6 @@ KEYS_ENTER = (curses.KEY_ENTER, ord("\n"), ord("\r"))
 KEYS_UP = (curses.KEY_UP,)
 KEYS_DOWN = (curses.KEY_DOWN,)
 KEYS_SELECT = (curses.KEY_RIGHT, ord(" "))
-KEYS_SELECT_ALL = (ord("a"),)
-KEYS_DESELECT_ALL = (ord("d"),)
 
 KEYS_SEARCH = tuple(range(ord("a"), ord("z") + 1)) + tuple(range(ord("A"), ord("Z") + 1)) + tuple(range(ord("0"), ord("9") + 1))
 KEYS_BACKSPACE = (curses.KEY_BACKSPACE, ord("\b"), 127)
@@ -84,47 +82,63 @@ class Picker(Generic[OPTION_T]):
                 "all given options are disabled, you must at least have one enabled option."
             )
 
+        # Indexes (into self.options) of the options matching the search string.
+        # self.index is a position in this list, not in self.options.
+        self.filtered_indexes: list[int] = list(range(len(self.options)))
         self.index = self.default_index
-        option = self.options[self.index]
-        if isinstance(option, Option) and not option.enabled:
+        if not self._is_enabled(self.options[self.index]):
             self.move_down()
-        self.filtered_options: Sequence[OPTION_T] = self.options
+
+    @property
+    def filtered_options(self) -> list[OPTION_T]:
+        return [self.options[i] for i in self.filtered_indexes]
+
+    @staticmethod
+    def _is_enabled(option: OPTION_T) -> bool:
+        return not isinstance(option, Option) or option.enabled
+
+    @staticmethod
+    def _label(option: OPTION_T) -> str:
+        return option.label if isinstance(option, Option) else str(option)
+
+    def _move(self, step: int) -> None:
+        if not any(self._is_enabled(o) for o in self.filtered_options):
+            return
+        while True:
+            self.index = (self.index + step) % len(self.filtered_indexes)
+            if self._is_enabled(self.filtered_options[self.index]):
+                break
 
     def move_up(self) -> None:
-        while True:
-            self.index -= 1
-            if self.index < 0:
-                self.index = len(self.options) - 1
-            option = self.options[self.index]
-            if not isinstance(option, Option) or option.enabled:
-                break
+        self._move(-1)
 
     def move_down(self) -> None:
-        while True:
-            self.index += 1
-            if self.index >= len(self.options):
-                self.index = 0
-            option = self.options[self.index]
-            if not isinstance(option, Option) or option.enabled:
-                break
+        self._move(1)
+
+    def current_option_index(self) -> int | None:
+        """Index (into self.options) of the highlighted option, or None if the
+        search matches nothing."""
+        if not self.filtered_indexes:
+            return None
+        return self.filtered_indexes[self.index]
 
     def mark_index(self) -> None:
-        if self.multiselect:
-            option = self.options[self.index]
-            if isinstance(option, Option) and not option.enabled:
-                return
-            if self.index in self.selected_indexes:
-                self.selected_indexes.remove(self.index)
-            else:
-                self.selected_indexes.append(self.index)
+        if not self.multiselect:
+            return
+        index = self.current_option_index()
+        if index is None or not self._is_enabled(self.options[index]):
+            return
+        if index in self.selected_indexes:
+            self.selected_indexes.remove(index)
+        else:
+            self.selected_indexes.append(index)
 
     def select_all(self) -> None:
         """Select all enabled options in multiselect mode."""
         if not self.multiselect:
             return
         self.selected_indexes = [
-            i for i, option in enumerate(self.options)
-            if not isinstance(option, Option) or option.enabled
+            i for i, option in enumerate(self.options) if self._is_enabled(option)
         ]
 
     def deselect_all(self) -> None:
@@ -135,10 +149,15 @@ class Picker(Generic[OPTION_T]):
 
     def get_selected(self) -> list[PICK_RETURN_T] | PICK_RETURN_T:
         """return the current selected option as a tuple: (option, index)
+        or as a list of tuples (in case multiselect==True), in the order the
+        options were marked. Indexes refer to the original options list.
         """
-        option = self.filtered_options[self.index]
-        index = self.options.index(option)
-        return option, index
+        if self.multiselect:
+            return [(self.options[i], i) for i in self.selected_indexes]
+        index = self.current_option_index()
+        if index is None:
+            raise IndexError("no option matches the current search")
+        return self.options[index], index
 
     def get_title_lines(self, *, max_width: int = 80) -> list[str]:
         if not self.title:
@@ -160,8 +179,15 @@ class Picker(Generic[OPTION_T]):
             else:
                 prefix = len(self.indicator) * " "
 
-            option_as_str = option.label if isinstance(option, Option) else option
-            lines.append(f"{prefix} {option_as_str}")
+            if self.multiselect:
+                symbol = (
+                    SYMBOL_CIRCLE_FILLED
+                    if self.filtered_indexes[index] in self.selected_indexes
+                    else SYMBOL_CIRCLE_EMPTY
+                )
+                prefix = f"{prefix} {symbol}"
+
+            lines.append(f"{prefix} {self._label(option)}")
 
         return lines
 
@@ -211,9 +237,10 @@ class Picker(Generic[OPTION_T]):
                 screen.addnstr(y, x, line, max_x - 2)
             y += 1
 
-        option = self.options[self.index]
-        if isinstance(option, Option) and option.description is not None:
-            description_lines = textwrap.fill(option.description, max_x // 2 - 2).split('\n')
+        current = self.current_option_index()
+        current_option = self.options[current] if current is not None else None
+        if isinstance(current_option, Option) and current_option.description is not None:
+            description_lines = textwrap.fill(current_option.description, max_x // 2 - 2).split('\n')
             description_top = max(title_length - scroll_top, 0)
 
             for i, line in enumerate(description_lines):
@@ -228,6 +255,8 @@ class Picker(Generic[OPTION_T]):
             self.draw(screen)
             c = screen.getch()
             if self.quit_keys is not None and c in self.quit_keys:
+                if self.multiselect:
+                    return []
                 return None, -1
             elif c in KEYS_UP:
                 self.move_up()
@@ -240,18 +269,28 @@ class Picker(Generic[OPTION_T]):
                 self.search_string = self.search_string[:-1]
                 self.update_search()
             elif c in KEYS_ENTER:
+                if self.multiselect:
+                    if len(self.selected_indexes) < self.min_selection_count:
+                        continue
+                elif self.current_option_index() is None:
+                    continue  # nothing matches the search, nothing to return
                 return self.get_selected()
             elif c in KEYS_SELECT and self.multiselect:
                 self.mark_index()
-            elif c in KEYS_SELECT_ALL and self.multiselect:
-                self.select_all()
-            elif c in KEYS_DESELECT_ALL and self.multiselect:
-                self.deselect_all()
 
     def update_search(self) -> None:
-        option = self.options[self.index]
-        self.filtered_options = [option for option in self.options if self.search_string.lower() in (option.label if isinstance(option, Option) else option).lower()] 
-        self.index = self.filtered_options.index(option) if option in self.filtered_options else 0
+        current = self.current_option_index()
+        needle = self.search_string.lower()
+        self.filtered_indexes = [
+            i for i, option in enumerate(self.options)
+            if needle in self._label(option).lower()
+        ]
+        if current in self.filtered_indexes:
+            self.index = self.filtered_indexes.index(current)
+        else:
+            self.index = 0
+            if self.filtered_indexes and not self._is_enabled(self.filtered_options[0]):
+                self.move_down()
 
     def _resolve_backend(self) -> Backend:
         if isinstance(self.backend, Backend):
